@@ -33,7 +33,7 @@ func TestSearchAds(t *testing.T) {
 		rows := sqlmock.NewRows(adCols).
 			AddRow(int64(1), "bike", int64(5000), "https://example.com/bike.jpg", "user-1", createdAt).
 			AddRow(int64(2), "scooter", int64(12000), "https://example.com/scooter.jpg", "user-2", createdAt)
-		mock.ExpectQuery("SELECT").
+		mock.ExpectQuery(`WHERE deleted_at IS NULL`).
 			WithArgs("", int64(0), int64(0), "").
 			WillReturnRows(rows)
 
@@ -84,7 +84,7 @@ func TestGetAdByID(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		rows := sqlmock.NewRows(adCols).
 			AddRow(int64(42), "mountain bike", int64(15000), "https://example.com/bike.jpg", "user-1", createdAt)
-		mock.ExpectQuery("SELECT").
+		mock.ExpectQuery(`FROM ads WHERE id = \$1 AND deleted_at IS NULL`).
 			WithArgs(int64(42)).
 			WillReturnRows(rows)
 
@@ -122,6 +122,60 @@ func TestGetAdByID(t *testing.T) {
 		_, err := dao.GetAdByID(ctx, 1)
 
 		require.Error(t, err)
+		assert.ErrorIs(t, err, boom)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+}
+
+func TestDeleteAd(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("soft deletes the ad", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectExec(`UPDATE ads SET deleted_at = now\(\) WHERE id = \$1 AND deleted_at IS NULL`).
+			WithArgs(int64(42)).
+			WillReturnResult(sqlmock.NewResult(0, 1))
+
+		err := dao.DeleteAd(ctx, 42)
+
+		require.NoError(t, err)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns ErrNotFound when the ad does not exist or is already deleted", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectExec(`UPDATE ads SET deleted_at = now\(\) WHERE id = \$1 AND deleted_at IS NULL`).
+			WithArgs(int64(99)).
+			WillReturnResult(sqlmock.NewResult(0, 0))
+
+		err := dao.DeleteAd(ctx, 99)
+
+		assert.ErrorIs(t, err, adsdao.ErrNotFound)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns error on exec failure", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		boom := errors.New("connection reset")
+		mock.ExpectExec(`UPDATE ads SET deleted_at = now\(\) WHERE id = \$1 AND deleted_at IS NULL`).
+			WithArgs(int64(1)).
+			WillReturnError(boom)
+
+		err := dao.DeleteAd(ctx, 1)
+
+		assert.ErrorIs(t, err, boom)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns error when rows affected is unavailable", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		boom := errors.New("driver cannot count rows")
+		mock.ExpectExec(`UPDATE ads SET deleted_at = now\(\) WHERE id = \$1 AND deleted_at IS NULL`).
+			WithArgs(int64(1)).
+			WillReturnResult(sqlmock.NewErrorResult(boom))
+
+		err := dao.DeleteAd(ctx, 1)
+
 		assert.ErrorIs(t, err, boom)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})

@@ -112,7 +112,8 @@ func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]dom
 	const query = `
 		SELECT ` + adColumns + `
 		FROM ads
-		WHERE ($1 = '' OR user_id::text = $1)
+		WHERE deleted_at IS NULL
+		  AND ($1 = '' OR user_id::text = $1)
 		  AND ($2 = 0 OR price_cents >= $2)
 		  AND ($3 = 0 OR price_cents <= $3)
 		  AND ($4 = '' OR title ILIKE '%' || $4 || '%')`
@@ -147,7 +148,7 @@ func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]dom
 
 // GetAdByID returns a single ad, or dao.ErrNotFound.
 func (d *DAO) GetAdByID(ctx context.Context, id domain.AdID) (domain.Ad, error) {
-	const query = `SELECT ` + adColumns + ` FROM ads WHERE id = $1`
+	const query = `SELECT ` + adColumns + ` FROM ads WHERE id = $1 AND deleted_at IS NULL`
 
 	ad, err := scanAd(d.runner().QueryRowContext(ctx, query, int64(id)))
 	if err != nil {
@@ -176,6 +177,27 @@ func (d *DAO) CreateAd(ctx context.Context, req adsdao.CreateAdRequest) (domain.
 	}
 
 	return id, nil
+}
+
+// DeleteAd soft deletes a single ad, or returns dao.ErrNotFound.
+func (d *DAO) DeleteAd(ctx context.Context, id domain.AdID) error {
+	const query = `UPDATE ads SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL`
+
+	res, err := d.runner().ExecContext(ctx, query, int64(id))
+	if err != nil {
+		return fmt.Errorf("unable to delete ad: %w", err)
+	}
+
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("unable to delete ad: %w", err)
+	}
+
+	if affected == 0 {
+		return fmt.Errorf("unable to delete ad: %w", adsdao.ErrNotFound)
+	}
+
+	return nil
 }
 
 func scanAd(row *sql.Row) (domain.Ad, error) {
