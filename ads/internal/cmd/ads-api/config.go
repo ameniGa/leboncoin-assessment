@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strconv"
 	"time"
 )
 
@@ -15,6 +16,14 @@ type Config struct {
 	IdentityURL string
 	// IdentityTimeout bounds every call to the identity service.
 	IdentityTimeout time.Duration
+	// IdentityCacheSize is the maximum number of users kept in memory.
+	IdentityCacheSize int
+	// IdentityCacheTTL is how long a user is served from memory.
+	IdentityCacheTTL time.Duration
+	// IdentityCacheNotFoundTTL is how long an unknown user is remembered as unknown.
+	IdentityCacheNotFoundTTL time.Duration
+	// IdentityCacheRetryInterval is how long to wait before refreshing a user again after the identity service failed. The last known answer is served meanwhile.
+	IdentityCacheRetryInterval time.Duration
 }
 
 // Load reads the configuration from the environment.
@@ -23,7 +32,12 @@ func Load() Config {
 		HTTPAddr:        text("HTTP_ADDR", ":8080"),
 		DatabaseURL:     text("DATABASE_URL", "postgres://ads:ads@localhost:5432/ads?sslmode=disable"),
 		IdentityURL:     text("IDENTITY_URL", "http://localhost:8081"),
-		IdentityTimeout: duration("IDENTITY_TIMEOUT", 2*time.Second),
+		IdentityTimeout: duration("IDENTITY_TIMEOUT", 300*time.Millisecond),
+
+		IdentityCacheSize:          integer("IDENTITY_CACHE_SIZE", 10_000),
+		IdentityCacheTTL:           duration("IDENTITY_CACHE_TTL", 5*time.Minute),
+		IdentityCacheNotFoundTTL:   duration("IDENTITY_CACHE_NOT_FOUND_TTL", time.Minute),
+		IdentityCacheRetryInterval: duration("IDENTITY_CACHE_RETRY_INTERVAL", 10*time.Second),
 	}
 }
 
@@ -37,6 +51,15 @@ func text(name, fallback string) string {
 
 func duration(name string, fallback time.Duration) time.Duration {
 	value, err := time.ParseDuration(os.Getenv(name))
+	if err != nil {
+		return fallback
+	}
+
+	return value
+}
+
+func integer(name string, fallback int) int {
+	value, err := strconv.Atoi(os.Getenv(name))
 	if err != nil {
 		return fallback
 	}

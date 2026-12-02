@@ -27,6 +27,7 @@ func TestHandlerGetAd(t *testing.T) {
 	createdAt := time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC)
 
 	t.Run("returns 200 with ad JSON on success", func(t *testing.T) {
+		username := "alice"
 		ad := domain.Ad{
 			ID:        42,
 			Title:     "mountain bike",
@@ -35,8 +36,8 @@ func TestHandlerGetAd(t *testing.T) {
 			UserID:    "user-1",
 			CreatedAt: createdAt,
 		}
-		srv := newGetAdServer(func(_ context.Context, id domain.AdID) (domain.Ad, error) {
-			return ad, nil
+		srv := newGetAdServer(func(_ context.Context, id domain.AdID) (usecase.AdWithOwner, error) {
+			return usecase.AdWithOwner{Ad: ad, Username: &username}, nil
 		})
 		defer srv.Close()
 
@@ -54,13 +55,33 @@ func TestHandlerGetAd(t *testing.T) {
 		assert.Equal(t, int64(15000), got.PriceCents)
 		assert.Equal(t, "https://example.com/bike.jpg", got.PhotoURL)
 		assert.Equal(t, "user-1", got.UserID)
+		require.NotNil(t, got.Username)
+		assert.Equal(t, "alice", *got.Username)
 		assert.Equal(t, createdAt, got.CreatedAt)
 	})
 
+	t.Run("returns username as null when the owner is unresolved", func(t *testing.T) {
+		srv := newGetAdServer(func(_ context.Context, id domain.AdID) (usecase.AdWithOwner, error) {
+			return usecase.AdWithOwner{Ad: domain.Ad{ID: id, UserID: "user-1"}}, nil
+		})
+		defer srv.Close()
+
+		resp, err := http.Get(srv.URL + "/ads/42")
+		require.NoError(t, err)
+		defer resp.Body.Close()
+
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var raw map[string]any
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&raw))
+		require.Contains(t, raw, "username", "username must always be present")
+		assert.Nil(t, raw["username"])
+	})
+
 	t.Run("returns 400 when adID is not a number", func(t *testing.T) {
-		srv := newGetAdServer(func(_ context.Context, _ domain.AdID) (domain.Ad, error) {
+		srv := newGetAdServer(func(_ context.Context, _ domain.AdID) (usecase.AdWithOwner, error) {
 			t.Fatal("usecase should not be called")
-			return domain.Ad{}, nil
+			return usecase.AdWithOwner{}, nil
 		})
 		defer srv.Close()
 
@@ -72,8 +93,8 @@ func TestHandlerGetAd(t *testing.T) {
 	})
 
 	t.Run("returns 404 when ad does not exist", func(t *testing.T) {
-		srv := newGetAdServer(func(_ context.Context, _ domain.AdID) (domain.Ad, error) {
-			return domain.Ad{}, adsdao.ErrNotFound
+		srv := newGetAdServer(func(_ context.Context, _ domain.AdID) (usecase.AdWithOwner, error) {
+			return usecase.AdWithOwner{}, adsdao.ErrNotFound
 		})
 		defer srv.Close()
 
@@ -85,8 +106,8 @@ func TestHandlerGetAd(t *testing.T) {
 	})
 
 	t.Run("returns 500 on unexpected usecase error", func(t *testing.T) {
-		srv := newGetAdServer(func(_ context.Context, _ domain.AdID) (domain.Ad, error) {
-			return domain.Ad{}, errors.New("db down")
+		srv := newGetAdServer(func(_ context.Context, _ domain.AdID) (usecase.AdWithOwner, error) {
+			return usecase.AdWithOwner{}, errors.New("db down")
 		})
 		defer srv.Close()
 
@@ -99,9 +120,9 @@ func TestHandlerGetAd(t *testing.T) {
 
 	t.Run("passes the correct ad ID to the usecase", func(t *testing.T) {
 		var receivedID domain.AdID
-		srv := newGetAdServer(func(_ context.Context, id domain.AdID) (domain.Ad, error) {
+		srv := newGetAdServer(func(_ context.Context, id domain.AdID) (usecase.AdWithOwner, error) {
 			receivedID = id
-			return domain.Ad{ID: id}, nil
+			return usecase.AdWithOwner{Ad: domain.Ad{ID: id}}, nil
 		})
 		defer srv.Close()
 
