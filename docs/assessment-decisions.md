@@ -30,3 +30,13 @@ The ads service keeps its own `users (user_id, nickname)` table, updated from a 
 - If the username cannot be resolved (users service down, slow, or unknown user), the endpoint still answers `200` with `"username": null`. The ad is what the client asked for; a dependency serving secondary data must not turn it into an error.
 - `username` is always present (`null` rather than omitted), so clients can rely on the field.
 - Calls to the users service are bounded by `IDENTITY_TIMEOUT` (300ms by default).
+- 
+# Instruction 4:
+- Renaming is a breaking change, I would:
+  - keep the old field `price_cents`.
+  - add the new field `price` alongside it.
+  - mark `price_cents` as deprecated.
+  - notify customers.
+  - remove it once no client uses it anymore or add a new API version.
+- Float type is fine for display but floats coming back into the API as input or clients doing arithmetic on them may introduce inaccuracy due to rounding errors. 
+- We should keep the int64 cents in the domain and database layer, and the conversion happens in the http layer. We better send the amount as a decimal string coupled with currency.
