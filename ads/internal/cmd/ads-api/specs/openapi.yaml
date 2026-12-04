@@ -84,7 +84,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreateAdResponse"
         "400":
-          description: Malformed or unknown request body field.
+          description: |
+            Malformed or unknown request body field (empty body), or invalid fields: the body then lists every one of
+            them.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "401":
           description: Missing Authorization header.
         "429":
@@ -141,7 +147,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ImportAdsResponse"
         "400":
-          description: More than 100 ads, or malformed or unknown request body field.
+          description: |
+            More than 100 ads, or malformed or unknown request body field (empty body), or invalid ads: the body then
+            lists every invalid field, prefixed with the ad's position, such as `ads[3].price_cents`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "401":
           description: Missing Authorization header.
         "500":
@@ -212,6 +224,33 @@ components:
       description: The caller's user ID. No token validation is performed — the value is used as-is as the owner identifier.
 
   schemas:
+    Error:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          enum: [invalid_input]
+          example: invalid_input
+        title:
+          type: string
+          example: The request contains invalid fields
+        status:
+          type: integer
+          example: 400
+        errors:
+          type: array
+          description: Every invalid field, for an `invalid_input` error.
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+                example: price_cents
+              message:
+                type: string
+                example: must not be negative
     Ad:
       type: object
       required: [id, title, price_cents, photo_url, user_id, created_at]

@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -61,6 +62,11 @@ func handlerImportAds(importAds usecase.ImportAdsFunc) http.HandlerFunc {
 			Ads:            ads,
 		})
 		if err != nil {
+			if inputError, ok := errors.AsType[usecase.InvalidInputError](err); ok {
+				writeInvalidInput(rw, inputError)
+				return
+			}
+
 			rw.WriteHeader(http.StatusInternalServerError)
 			return
 		}

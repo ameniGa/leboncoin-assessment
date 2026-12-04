@@ -45,6 +45,10 @@ func NewCreateAdFunc(adDAO adsdao.DAO, quota CreationQuota) (CreateAdFunc, error
 }
 
 func (uc createAd) createAd(ctx context.Context, req CreateAdRequest) (domain.AdID, error) {
+	if err := invalidInput(validateAd("", req.Title, req.PriceCents, req.PhotoURL)); err != nil {
+		return 0, fmt.Errorf("unable to create ad: %w", err)
+	}
+
 	if !uc.quota.Enabled {
 		adID, err := uc.adDAO.CreateAd(ctx, adsdao.CreateAdRequest{
 			Title:      req.Title,

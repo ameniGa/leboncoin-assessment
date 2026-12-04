@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -134,6 +135,21 @@ func TestHandlerImportAds(t *testing.T) {
 		defer resp.Body.Close()
 
 		assert.Empty(t, resp.Header.Get("Warning"))
+	})
+
+	t.Run("returns 400 when the input in invalid", func(t *testing.T) {
+		srv := newImportAdsServer(func(_ context.Context, _ usecase.ImportAdsRequest) ([]domain.AdID, error) {
+			return nil, fmt.Errorf("unable to import ads: %w", usecase.InvalidInputError{Fields: []usecase.FieldError{
+				{Field: "ads[1].title", Message: "must not be empty"},
+				{Field: "ads[3].price_cents", Message: "must not be negative"},
+			}})
+		})
+		defer srv.Close()
+
+		resp := postImport(t, srv.URL+"/ads/import", body, "user-1", "key-1")
+		defer resp.Body.Close()
+
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 	})
 
 	t.Run("returns 400 when there are too many ads", func(t *testing.T) {

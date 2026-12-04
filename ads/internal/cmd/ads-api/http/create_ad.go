@@ -38,6 +38,11 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 			OwnerID:    middleware.UserIDFromHeader(r),
 		})
 		if err != nil {
+			if inputError, ok := errors.AsType[usecase.InvalidInputError](err); ok {
+				writeInvalidInput(rw, inputError)
+				return
+			}
+
 			if quotaErr, ok := errors.AsType[usecase.QuotaExceededError](err); ok {
 				rw.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(time.Until(quotaErr.RetryAt).Seconds())))))
 				http.Error(rw, "ad creation quota exceeded", http.StatusTooManyRequests)

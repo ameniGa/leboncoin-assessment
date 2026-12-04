@@ -145,6 +145,18 @@ func TestHandlerCreateAd(t *testing.T) {
 		assert.Equal(t, "1", resp.Header.Get("Retry-After"))
 	})
 
+	t.Run("returns 400 when the input in invalid", func(t *testing.T) {
+		srv := newCreateAdServer(func(_ context.Context, _ usecase.CreateAdRequest) (domain.AdID, error) {
+			return 0, fmt.Errorf("unable to create ad: %w", usecase.InvalidInputError{Fields: []usecase.FieldError{{Field: "title", Message: "must not be empty"}}})
+		})
+		defer srv.Close()
+
+		resp := postJSON(t, srv.URL+"/ads", validBody, "user-1")
+		defer resp.Body.Close()
+
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	})
+
 	t.Run("returns 500 when the usecase errors", func(t *testing.T) {
 		srv := newCreateAdServer(func(_ context.Context, _ usecase.CreateAdRequest) (domain.AdID, error) {
 			return 0, errors.New("db down")

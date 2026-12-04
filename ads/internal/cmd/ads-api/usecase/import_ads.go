@@ -10,7 +10,7 @@ import (
 )
 
 type (
-	// ImportAdsFunc creates several ads owned by the calling user.
+	// ImportAdsFunc creates several ads owned by the calling user. It fails with ErrInvalidInput, listing every invalid ad, when any ad breaks a rule: then none is created.
 	ImportAdsFunc func(ctx context.Context, req ImportAdsRequest) ([]domain.AdID, error)
 
 	// ImportAdsRequest describes a bulk import.
@@ -38,6 +38,10 @@ func NewImportAdsFunc(adDAO adsdao.DAO) ImportAdsFunc {
 }
 
 func (uc importAds) importAds(ctx context.Context, req ImportAdsRequest) ([]domain.AdID, error) {
+	if err := invalidInput(validateImport(req.Ads)); err != nil {
+		return nil, fmt.Errorf("unable to import ads: %w", err)
+	}
+
 	if req.IdempotencyKey == "" {
 		ids, err := uc.createAll(ctx, req)
 		if err != nil {
