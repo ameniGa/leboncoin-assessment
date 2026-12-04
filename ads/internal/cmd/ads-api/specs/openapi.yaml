@@ -2,7 +2,7 @@ openapi: "3.0.3"
 
 info:
   title: Ads API
-  description: Classified ads — list, read, create, and delete ads.
+  description: Classified ads — list, read, create, bulk import, and delete ads.
   version: "1.0.0"
 
 servers:
@@ -88,6 +88,55 @@ paths:
           description: Missing Authorization header.
         "500":
           description: Unexpected server error.
+
+  /ads/import:
+    post:
+      summary: Bulk import ads
+      description: |
+        Creates up to 100 ads at once for the authenticated user, **all or none**: the ads are created in one
+        transaction, so if one fails, none is kept.
+
+        The import is **idempotent**: the client sends a unique `Idempotency-Key` and sends the same key again when
+        retrying the same import (e.g. after a timeout). A retry never creates the ads twice: it answers with the
+        `ids` of the ads created the first time. A key sent again with different ads also gets the first import's `ids`.
+
+        **Deprecated:** importing without an `Idempotency-Key` still works for existing clients, and is still all or
+        none, but a retry creates the ads again. Such responses carry a `Warning` header. The header will become required
+        in a future version: always send it.
+      operationId: importAds
+      tags: [ads]
+      security:
+        - userID: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: |
+            Unique per import, chosen by the client (a UUID is a good choice), and reused unchanged when retrying it.
+            Optional for now so existing clients keep working, but always send it: without it, a retry creates the ads
+            again. It will become required in a future version.
+          schema:
+            type: string
+          example: 6f1c2a9e-3d4b-4c8a-9b7e-1a2b3c4d5e6f
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportAdsBody"
+      responses:
+        "201":
+          description: All ads were created, or this is a retry of an import that was. The body lists the identifiers, in request order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportAdsResponse"
+        "400":
+          description: More than 100 ads, or malformed or unknown request body field.
+        "401":
+          description: Missing Authorization header.
+        "500":
+          description: An ad could not be created. Nothing was kept. A retry is safe only when it sends the same Idempotency-Key.
 
   /ads/{adID}:
     get:
@@ -227,3 +276,33 @@ components:
           format: int64
           description: Generated identifier of the new ad.
           example: 42
+
+    ImportAdsBody:
+      type: object
+      required: [ads]
+      properties:
+        ads:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/CreateAdBody"
+          example:
+            - title: mountain bike
+              price_cents: 15000
+              photo_url: https://example.com/bike.jpg
+            - title: surfboard
+              price_cents: 30000
+              photo_url: https://example.com/surfboard.jpg
+
+    ImportAdsResponse:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          description: Generated identifiers of the new ads, in request order.
+          items:
+            type: integer
+            format: int64
+          example: [42, 43]
+

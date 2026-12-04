@@ -40,3 +40,16 @@ The ads service keeps its own `users (user_id, nickname)` table, updated from a 
   - remove it once no client uses it anymore or add a new API version.
 - Float type is fine for display but floats coming back into the API as input or clients doing arithmetic on them may introduce inaccuracy due to rounding errors. 
 - We should keep the int64 cents in the domain and database layer, and the conversion happens in the http layer. We better send the amount as a decimal string coupled with currency.
+
+# Instruction 5: Bulk import fails, and a retry duplicates ads
+
+## Cause
+- The handler created the ads one by one, without a transaction: when one failed (or the client timed out and the request was cancelled), the ads created before it were kept.
+- Nothing told a retry apart from a new import, so retrying the same payload created those ads again.
+
+## Fix
+- **All or none:** the ads are created in one transaction. Any failure rolls everything back.
+- **Idempotent retries:** the client sends an `Idempotency-Key` header, a UUID generated once per import and reused only when retrying it.
+- **Backward compatibility:** the header is optional for now, so existing clients keep working. Without it the import is still all or none, but a retry creates the ads again, as before.
+- **Shorter requests:** at most 100 ads per import, so the transaction and the request stay short and clients stop timing out.
+- **Timeouts:** the import is bounded by a context timeout, which cancels the queries and rolls back.

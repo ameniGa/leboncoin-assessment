@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql/driver"
 	"errors"
 	"testing"
 	"time"
@@ -18,10 +19,21 @@ var adCols = []string{"id", "title", "price_cents", "photo_url", "user_id", "cre
 
 func newMockDAO(t *testing.T) (*DAO, sqlmock.Sqlmock) {
 	t.Helper()
-	db, mock, err := sqlmock.New()
+	db, mock, err := sqlmock.New(sqlmock.ValueConverterOption(arrayConverter{}))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	return &DAO{db: db}, mock
+}
+
+// arrayConverter converts arguments like database/sql does, and also accepts the slices the pgx driver sends as arrays, such as []int64.
+type arrayConverter struct{}
+
+func (arrayConverter) ConvertValue(v any) (driver.Value, error) {
+	if converted, err := driver.DefaultParameterConverter.ConvertValue(v); err == nil {
+		return converted, nil
+	}
+
+	return v, nil
 }
 
 func TestSearchAds(t *testing.T) {
@@ -331,5 +343,72 @@ func TestTransaction(t *testing.T) {
 
 		require.Error(t, dao.Commit())
 		require.Error(t, dao.Rollback())
+	})
+}
+
+func TestCreateImport(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("records the ad identifiers", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectExec("INSERT INTO ad_imports").
+			WithArgs("user-1", "key-1", []int64{42, 43}).
+			WillReturnResult(sqlmock.NewResult(0, 1))
+
+		err := dao.CreateImport(ctx, "user-1", "key-1", []domain.AdID{42, 43})
+
+		require.NoError(t, err)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns ErrImportExists when the key was already used", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectExec("INSERT INTO ad_imports").WillReturnError(&pgconn.PgError{Code: "23505"})
+
+		err := dao.CreateImport(ctx, "user-1", "key-1", []domain.AdID{42})
+
+		assert.ErrorIs(t, err, adsdao.ErrImportExists)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns error on other failures", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		boom := errors.New("db down")
+		mock.ExpectExec("INSERT INTO ad_imports").WillReturnError(boom)
+
+		err := dao.CreateImport(ctx, "user-1", "key-1", []domain.AdID{42})
+
+		assert.ErrorIs(t, err, boom)
+		assert.NotErrorIs(t, err, adsdao.ErrImportExists)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+}
+
+func TestGetImportAdIDs(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("returns the recorded identifiers", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectQuery("SELECT ad_ids FROM ad_imports").
+			WithArgs("user-1", "key-1").
+			WillReturnRows(sqlmock.NewRows([]string{"ad_ids"}).AddRow("{42,43}"))
+
+		got, err := dao.GetImportAdIDs(ctx, "user-1", "key-1")
+
+		require.NoError(t, err)
+		assert.Equal(t, []domain.AdID{42, 43}, got)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns ErrNotFound for an unknown key", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectQuery("SELECT ad_ids").
+			WithArgs("user-1", "key-1").
+			WillReturnRows(sqlmock.NewRows([]string{"ad_ids"}))
+
+		_, err := dao.GetImportAdIDs(ctx, "user-1", "key-1")
+
+		assert.ErrorIs(t, err, adsdao.ErrNotFound)
+		require.NoError(t, mock.ExpectationsWereMet())
 	})
 }

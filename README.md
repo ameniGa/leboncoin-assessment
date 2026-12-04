@@ -41,7 +41,7 @@ There are 2 entities in this sample:
 | `DELETE` | `/ads/{id}` | yes | Delete an ad (owner only)                                                       |
 | `GET` | `/ads/{id}`   | no | Get a single ad, with its owner's username                                        |
 | `GET` | `/ads`        | no | List ads (filterable by `title`, `user_id`, `min_price_cents`, `max_price_cents`) |
-| `POST` | `/ads/import` | yes | Bulk ad import                                                                    |
+| `POST` | `/ads/import` | yes | Bulk ad import: up to 100 ads, all or none, idempotent via `Idempotency-Key`      |
 
 ```bash
 # Health check
@@ -58,6 +58,14 @@ curl -s -X POST http://localhost:8080/ads \
   -H 'Authorization: 00000000-0000-0000-0000-000000000001' \
   -H 'Content-Type: application/json' \
   -d '{"title":"Mountain bike","price_cents":12000,"photo_url":"https://example.com/photos/bike.jpg"}'
+
+# Bulk import ads (requires Authorization; send an Idempotency-Key header, optional for now but deprecated without it).
+# Send the same Idempotency-Key again to retry safely: the ads are never created twice.
+curl -s -X POST http://localhost:8080/ads/import \
+  -H 'Authorization: 00000000-0000-0000-0000-000000000001' \
+  -H 'Idempotency-Key: 6f1c2a9e-3d4b-4c8a-9b7e-1a2b3c4d5e6f' \
+  -H 'Content-Type: application/json' \
+  -d '{"ads":[{"title":"Mountain bike","price_cents":12000,"photo_url":"https://example.com/photos/bike.jpg"}]}'
 ```
 
 ## Authentication

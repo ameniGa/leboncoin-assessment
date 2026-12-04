@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	adsdao "github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/dao"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
@@ -198,6 +199,49 @@ func (d *DAO) DeleteAd(ctx context.Context, id domain.AdID) error {
 	}
 
 	return nil
+}
+
+// CreateImport records the ads created by a bulk import, or returns dao.ErrImportExists when the owner already used the key.
+func (d *DAO) CreateImport(ctx context.Context, ownerID domain.UserID, idempotencyKey string, adIDs []domain.AdID) error {
+	const query = `INSERT INTO ad_imports (user_id, idempotency_key, ad_ids) VALUES ($1::uuid, $2, $3)`
+
+	ids := make([]int64, len(adIDs))
+	for i, id := range adIDs {
+		ids[i] = int64(id)
+	}
+
+	if _, err := d.runner().ExecContext(ctx, query, string(ownerID), idempotencyKey, ids); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return fmt.Errorf("unable to create import: %w", adsdao.ErrImportExists)
+		}
+
+		return fmt.Errorf("unable to create import: %w", err)
+	}
+
+	return nil
+}
+
+// GetImportAdIDs returns the identifiers of the ads created by a recorded import, or dao.ErrNotFound.
+func (d *DAO) GetImportAdIDs(ctx context.Context, ownerID domain.UserID, idempotencyKey string) ([]domain.AdID, error) {
+	const query = `SELECT ad_ids FROM ad_imports WHERE user_id = $1::uuid AND idempotency_key = $2`
+
+	var ids []int64
+	err := d.runner().QueryRowContext(ctx, query, string(ownerID), idempotencyKey).Scan(pgtype.NewMap().SQLScanner(&ids))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("unable to get import: %w", adsdao.ErrNotFound)
+		}
+
+		return nil, fmt.Errorf("unable to get import: %w", err)
+	}
+
+	adIDs := make([]domain.AdID, len(ids))
+	for i, id := range ids {
+		adIDs[i] = domain.AdID(id)
+	}
+
+	return adIDs, nil
 }
 
 func scanAd(row *sql.Row) (domain.Ad, error) {

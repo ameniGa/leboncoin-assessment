@@ -16,6 +16,10 @@ type Store interface {
 	SearchAds(ctx context.Context, req SearchAdsRequest) ([]domain.Ad, error)
 	// DeleteAd soft deletes a single ad, or returns ErrNotFound.
 	DeleteAd(ctx context.Context, id domain.AdID) error
+	// CreateImport records the ads created by a bulk import under its idempotency key, or returns ErrImportExists.
+	CreateImport(ctx context.Context, ownerID domain.UserID, idempotencyKey string, adIDs []domain.AdID) error
+	// GetImportAdIDs returns the identifiers of the ads created by a recorded import, or ErrNotFound.
+	GetImportAdIDs(ctx context.Context, ownerID domain.UserID, idempotencyKey string) ([]domain.AdID, error)
 }
 
 // DAO stores and retrieves ads.
@@ -55,6 +59,8 @@ const (
 	ErrNotFound sentinelError = "ad not found"
 	// ErrUnknownOwner is returned when an ad references a user that does not exist.
 	ErrUnknownOwner sentinelError = "unknown owner"
+	// ErrImportExists is returned when an idempotency key was already used for a bulk import.
+	ErrImportExists sentinelError = "import already exists"
 )
 
 type sentinelError string
