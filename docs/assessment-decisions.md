@@ -65,3 +65,16 @@ The `ads` table already records who published what and when, so it is the source
 - In one transaction: take a lock on the user, list the creation times of the user's last 5 non-imported ads from the last 24h, insert if eligible and commit.
 - Added an environment variable to enable or disable this feature. For the sake of simplicity, this approach is used for the assessment; in a production environment, we would typically use a dedicated feature flag service.
 - The new database migration must be deployed before deploying these changes.
+
+# Improvements
+## Implemented
+- Added request validations.
+- Added explicit error message type.
+- Removed direct dependency between http and dao layer.
+- Added pagination to list Ads endpoint.
+
+## Not implemented yet
+- Add migration tool (goose, golang-migrate).
+- Add integration test with real database connection.
+- Add Makefile for common commands like formatting , testing...
+- Enhance Dockerfile by using a multi-stage build.
