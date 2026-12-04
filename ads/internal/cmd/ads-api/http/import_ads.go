@@ -67,7 +67,7 @@ func handlerImportAds(importAds usecase.ImportAdsFunc) http.HandlerFunc {
 				return
 			}
 
-			rw.WriteHeader(http.StatusInternalServerError)
+			writeInternalError(rw, r, err)
 			return
 		}
 

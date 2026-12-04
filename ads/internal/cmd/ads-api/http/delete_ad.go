@@ -29,7 +29,7 @@ func handlerDeleteAd(deleteAd usecase.DeleteAdFunc) http.HandlerFunc {
 			case errors.Is(err, usecase.ErrForbidden):
 				rw.WriteHeader(http.StatusForbidden)
 			default:
-				rw.WriteHeader(http.StatusInternalServerError)
+				writeInternalError(rw, r, err)
 			}
 
 			return

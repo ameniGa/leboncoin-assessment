@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
@@ -37,4 +38,9 @@ func writeInvalidInput(rw http.ResponseWriter, err usecase.InvalidInputError) {
 		Status: http.StatusBadRequest,
 		Errors: fields,
 	})
+}
+
+func writeInternalError(rw http.ResponseWriter, r *http.Request, err error) {
+	slog.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+	rw.WriteHeader(http.StatusInternalServerError)
 }

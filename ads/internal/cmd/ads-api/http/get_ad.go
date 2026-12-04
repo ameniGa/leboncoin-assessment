@@ -45,7 +45,7 @@ func handlerGetAd(getAd usecase.GetAdByIDFunc) http.HandlerFunc {
 			if errors.Is(err, usecase.ErrNotFound) {
 				rw.WriteHeader(http.StatusNotFound)
 			} else {
-				rw.WriteHeader(http.StatusInternalServerError)
+				writeInternalError(rw, r, err)
 			}
 
 			return

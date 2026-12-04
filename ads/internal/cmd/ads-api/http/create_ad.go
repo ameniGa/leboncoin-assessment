@@ -49,7 +49,7 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 				return
 			}
 
-			rw.WriteHeader(http.StatusInternalServerError)
+			writeInternalError(rw, r, err)
 			return
 		}
 
