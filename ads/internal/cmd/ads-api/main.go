@@ -44,8 +44,17 @@ func run() error {
 		return err
 	}
 
+	createAd, err := usecase.NewCreateAdFunc(adDAO, usecase.CreationQuota{
+		Enabled: cfg.AdsQuotaFeature,
+		Limit:   cfg.AdsQuotaLimit,
+		Window:  cfg.AdsQuotaWindow,
+	})
+	if err != nil {
+		return err
+	}
+
 	router := http.NewRouter(http.Usecases{
-		CreateAd:  usecase.NewCreateAdFunc(adDAO),
+		CreateAd:  createAd,
 		DeleteAd:  usecase.NewDeleteAdFunc(adDAO),
 		GetAd:     usecase.NewGetAdByIDFunc(adDAO, userGetter),
 		ImportAds: usecase.NewImportAdsFunc(adDAO),

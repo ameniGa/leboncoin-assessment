@@ -21,7 +21,7 @@ func TestImportAds(t *testing.T) {
 	req := usecase.ImportAdsRequest{OwnerID: "user-1", IdempotencyKey: "key-1", Ads: []usecase.ImportedAd{bike, car}}
 
 	daoAd := func(ad usecase.ImportedAd) adsdao.CreateAdRequest {
-		return adsdao.CreateAdRequest{Title: ad.Title, PriceCents: ad.PriceCents, PhotoURL: ad.PhotoURL, OwnerID: "user-1"}
+		return adsdao.CreateAdRequest{Title: ad.Title, PriceCents: ad.PriceCents, PhotoURL: ad.PhotoURL, OwnerID: "user-1", Imported: true}
 	}
 
 	t.Run("returns the first import's identifiers without creating anything when the key was already used", func(t *testing.T) {

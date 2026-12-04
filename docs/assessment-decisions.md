@@ -53,3 +53,15 @@ The ads service keeps its own `users (user_id, nickname)` table, updated from a 
 - **Backward compatibility:** the header is optional for now, so existing clients keep working. Without it the import is still all or none, but a retry creates the ads again, as before.
 - **Shorter requests:** at most 100 ads per import, so the transaction and the request stay short and clients stop timing out.
 - **Timeouts:** the import is bounded by a context timeout, which cancels the queries and rolls back.
+
+# Instruction 6: Ads creation quota on `POST /ads`
+
+A user can create at most 5 ads per rolling 24 hours through `POST /ads`. The bulk import is not limited.
+
+## Solution
+
+The `ads` table already records who published what and when, so it is the source of truth for the quota.
+- Add new attribute `imported` to distinguish how ads were created. 
+- In one transaction: take a lock on the user, list the creation times of the user's last 5 non-imported ads from the last 24h, insert if eligible and commit.
+- Added an environment variable to enable or disable this feature. For the sake of simplicity, this approach is used for the assessment; in a production environment, we would typically use a dedicated feature flag service.
+- The new database migration must be deployed before deploying these changes.

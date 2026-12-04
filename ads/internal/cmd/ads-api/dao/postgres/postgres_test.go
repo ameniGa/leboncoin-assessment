@@ -205,7 +205,7 @@ func TestCreateAd(t *testing.T) {
 	t.Run("returns generated ID on success", func(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		mock.ExpectQuery("INSERT").
-			WithArgs(req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID)).
+			WithArgs(req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID), req.Imported).
 			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(7)))
 
 		got, err := dao.CreateAd(ctx, req)
@@ -219,7 +219,7 @@ func TestCreateAd(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		pgErr := &pgconn.PgError{Code: "23503"}
 		mock.ExpectQuery("INSERT").
-			WithArgs(req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID)).
+			WithArgs(req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID), req.Imported).
 			WillReturnError(pgErr)
 
 		_, err := dao.CreateAd(ctx, req)
@@ -233,7 +233,7 @@ func TestCreateAd(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		boom := errors.New("db down")
 		mock.ExpectQuery("INSERT").
-			WithArgs(req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID)).
+			WithArgs(req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID), req.Imported).
 			WillReturnError(boom)
 
 		_, err := dao.CreateAd(ctx, req)
@@ -258,10 +258,10 @@ func TestTransaction(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		mock.ExpectBegin()
 		mock.ExpectQuery("INSERT").
-			WithArgs(req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID)).
+			WithArgs(req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID), req.Imported).
 			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(1)))
 		mock.ExpectQuery("INSERT").
-			WithArgs(req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID)).
+			WithArgs(req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID), req.Imported).
 			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(2)))
 		mock.ExpectCommit()
 
@@ -283,7 +283,7 @@ func TestTransaction(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		mock.ExpectBegin()
 		mock.ExpectQuery("INSERT").
-			WithArgs(req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID)).
+			WithArgs(req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID), req.Imported).
 			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(1)))
 		mock.ExpectRollback()
 
@@ -410,5 +410,74 @@ func TestGetImportAdIDs(t *testing.T) {
 
 		assert.ErrorIs(t, err, adsdao.ErrNotFound)
 		require.NoError(t, mock.ExpectationsWereMet())
+	})
+}
+
+func TestListAdsTimes(t *testing.T) {
+	ctx := context.Background()
+	since := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+
+	t.Run("returns the creation times of the owner's non imported ads, most recent first", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		first, second := since.Add(2*time.Hour), since.Add(time.Hour)
+		mock.ExpectQuery(`(?s)WHERE user_id = \$1::uuid.*AND created_at > \$2.*AND NOT imported.*ORDER BY created_at DESC.*LIMIT \$3`).
+			WithArgs("user-1", since, 5).
+			WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(first).AddRow(second))
+
+		got, err := dao.ListAdsTimes(ctx, "user-1", since, 5)
+
+		require.NoError(t, err)
+		assert.Equal(t, []time.Time{first, second}, got)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns error when query fails", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		boom := errors.New("db down")
+		mock.ExpectQuery("SELECT created_at").WithArgs("user-1", since, 5).WillReturnError(boom)
+
+		_, err := dao.ListAdsTimes(ctx, "user-1", since, 5)
+
+		require.ErrorIs(t, err, boom)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+}
+
+func TestLockOwner(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("takes a transaction advisory lock keyed on the owner", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(`SELECT pg_advisory_xact_lock\(hashtextextended\(\$1, 0\)\)`).
+			WithArgs("user-1").
+			WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectRollback()
+
+		tx, err := dao.Begin(ctx)
+		require.NoError(t, err)
+
+		require.NoError(t, tx.LockOwner(ctx, "user-1"))
+		require.NoError(t, tx.Rollback())
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("refuses outside a transaction, where the lock would be released at once", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+
+		require.Error(t, dao.LockOwner(ctx, "user-1"))
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns error when the lock query fails", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		boom := errors.New("db down")
+		mock.ExpectBegin()
+		mock.ExpectExec("pg_advisory_xact_lock").WithArgs("user-1").WillReturnError(boom)
+
+		tx, err := dao.Begin(ctx)
+		require.NoError(t, err)
+
+		require.ErrorIs(t, tx.LockOwner(ctx, "user-1"), boom)
 	})
 }

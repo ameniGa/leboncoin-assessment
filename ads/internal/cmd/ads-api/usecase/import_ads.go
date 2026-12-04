@@ -82,6 +82,7 @@ func (uc importAds) createAll(ctx context.Context, req ImportAdsRequest) ([]doma
 			PriceCents: ad.PriceCents,
 			PhotoURL:   ad.PhotoURL,
 			OwnerID:    req.OwnerID,
+			Imported:   true,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("ad %d: %w", i, err)

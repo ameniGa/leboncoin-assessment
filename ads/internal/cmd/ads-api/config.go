@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log/slog"
 	"os"
 	"strconv"
 	"time"
@@ -24,6 +25,12 @@ type Config struct {
 	IdentityCacheNotFoundTTL time.Duration
 	// IdentityCacheRetryInterval is how long to wait before refreshing a user again after the identity service failed. The last known answer is served meanwhile.
 	IdentityCacheRetryInterval time.Duration
+	// AdsQuotaFeature is the feature flag of the quota on POST /ads, set with ADS_QUOTA_FEATURE=on|off. Off by default.
+	AdsQuotaFeature bool
+	// AdsQuotaLimit is how many ads a user can create through POST /ads per AdsQuotaWindow.
+	AdsQuotaLimit int
+	// AdsQuotaWindow is the rolling window of the ads creation quota.
+	AdsQuotaWindow time.Duration
 }
 
 // Load reads the configuration from the environment.
@@ -38,6 +45,10 @@ func Load() Config {
 		IdentityCacheTTL:           duration("IDENTITY_CACHE_TTL", 5*time.Minute),
 		IdentityCacheNotFoundTTL:   duration("IDENTITY_CACHE_NOT_FOUND_TTL", time.Minute),
 		IdentityCacheRetryInterval: duration("IDENTITY_CACHE_RETRY_INTERVAL", 10*time.Second),
+
+		AdsQuotaFeature: feature("ADS_QUOTA_FEATURE", false),
+		AdsQuotaLimit:   integer("ADS_QUOTA_LIMIT", 5),
+		AdsQuotaWindow:  duration("ADS_QUOTA_WINDOW", 24*time.Hour),
 	}
 }
 
@@ -65,4 +76,20 @@ func integer(name string, fallback int) int {
 	}
 
 	return value
+}
+
+// feature reads a feature flag set to "on" or "off".
+func feature(name string, fallback bool) bool {
+	switch value := os.Getenv(name); value {
+	case "on":
+		return true
+	case "off":
+		return false
+	case "":
+		return fallback
+	default:
+		slog.Warn("invalid feature flag value, using the default", "name", name, "value", value, "default", fallback)
+
+		return fallback
+	}
 }

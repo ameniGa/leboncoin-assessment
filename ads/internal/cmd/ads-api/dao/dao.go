@@ -2,6 +2,7 @@ package dao
 
 import (
 	"context"
+	"time"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 )
@@ -20,6 +21,8 @@ type Store interface {
 	CreateImport(ctx context.Context, ownerID domain.UserID, idempotencyKey string, adIDs []domain.AdID) error
 	// GetImportAdIDs returns the identifiers of the ads created by a recorded import, or ErrNotFound.
 	GetImportAdIDs(ctx context.Context, ownerID domain.UserID, idempotencyKey string) ([]domain.AdID, error)
+	// ListAdsTimes returns when the owner created each ad since the given time, excluding imported ads.
+	ListAdsTimes(ctx context.Context, ownerID domain.UserID, since time.Time, limit int) ([]time.Time, error)
 }
 
 // DAO stores and retrieves ads.
@@ -36,6 +39,8 @@ type Tx interface {
 	Commit() error
 	// Rollback discards every change made through the transaction. Calling it on an already committed transaction does nothing, so `defer func() { _ = tx.Rollback() }()` is a safe guard.
 	Rollback() error
+	// LockOwner waits until no other transaction holds the lock of this owner, then holds it until the transaction ends. Transactions that take it for the same owner run one after the other.
+	LockOwner(ctx context.Context, ownerID domain.UserID) error
 }
 
 // SearchAdsRequest describes an ad search. Nil pointers and empty strings mean "no filter on this field".
@@ -52,6 +57,8 @@ type CreateAdRequest struct {
 	PriceCents int64
 	PhotoURL   string
 	OwnerID    domain.UserID
+	// Imported marks an ad created by a bulk import, which the publication quota does not count.
+	Imported bool
 }
 
 const (

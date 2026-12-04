@@ -162,12 +162,12 @@ func (d *DAO) GetAdByID(ctx context.Context, id domain.AdID) (domain.Ad, error) 
 // CreateAd inserts an ad and returns its generated identifier.
 func (d *DAO) CreateAd(ctx context.Context, req adsdao.CreateAdRequest) (domain.AdID, error) {
 	const query = `
-		INSERT INTO ads (title, price_cents, photo_url, user_id)
-		VALUES ($1, $2, $3, $4::uuid)
+		INSERT INTO ads (title, price_cents, photo_url, user_id, imported)
+		VALUES ($1, $2, $3, $4::uuid, $5)
 		RETURNING id`
 
 	var id domain.AdID
-	err := d.runner().QueryRowContext(ctx, query, req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID)).Scan(&id)
+	err := d.runner().QueryRowContext(ctx, query, req.Title, req.PriceCents, req.PhotoURL, string(req.OwnerID), req.Imported).Scan(&id)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
@@ -242,6 +242,53 @@ func (d *DAO) GetImportAdIDs(ctx context.Context, ownerID domain.UserID, idempot
 	}
 
 	return adIDs, nil
+}
+
+// ListAdsTimes returns when the owner created each ad since the given time, excluding imported ads.
+func (d *DAO) ListAdsTimes(ctx context.Context, ownerID domain.UserID, since time.Time, limit int) ([]time.Time, error) {
+	const query = `
+	SELECT created_at
+	FROM ads
+	WHERE user_id = $1::uuid
+	  AND created_at > $2
+	  AND NOT imported
+	ORDER BY created_at DESC
+	LIMIT $3`
+
+	rows, err := d.runner().QueryContext(ctx, query, string(ownerID), since, limit)
+	if err != nil {
+		return nil, fmt.Errorf("unable to list ads times: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var times []time.Time
+	for rows.Next() {
+		var createdAt time.Time
+		if err := rows.Scan(&createdAt); err != nil {
+			return nil, fmt.Errorf("unable to scan ads time: %w", err)
+		}
+
+		times = append(times, createdAt)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("unable to read ads times: %w", err)
+	}
+
+	return times, nil
+}
+
+// LockOwner takes a transaction-level advisory lock keyed on the owner: concurrent transactions locking the same owner wait for each other, and the lock is released on commit or rollback..
+func (d *DAO) LockOwner(ctx context.Context, ownerID domain.UserID) error {
+	if d.tx == nil {
+		return errors.New("unable to lock owner outside a transaction")
+	}
+
+	if _, err := d.tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, string(ownerID)); err != nil {
+		return fmt.Errorf("unable to lock owner: %w", err)
+	}
+
+	return nil
 }
 
 func scanAd(row *sql.Row) (domain.Ad, error) {

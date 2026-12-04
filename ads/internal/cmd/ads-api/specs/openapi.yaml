@@ -65,6 +65,7 @@ paths:
 
     post:
       summary: Create an ad
+      description: A user can create a limited number of ads per rolling 24 hours through this endpoint.
       operationId: createAd
       tags: [ads]
       security:
@@ -86,6 +87,14 @@ paths:
           description: Malformed or unknown request body field.
         "401":
           description: Missing Authorization header.
+        "429":
+          description: Ads creation quota reached. Retry once the oldest counted ad leaves the rolling window.
+          headers:
+            Retry-After:
+              description: Seconds to wait before a slot is free.
+              schema:
+                type: integer
+                minimum: 1
         "500":
           description: Unexpected server error.
 
