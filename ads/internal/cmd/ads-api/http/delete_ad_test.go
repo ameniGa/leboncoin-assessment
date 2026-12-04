@@ -9,7 +9,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	adsdao "github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/dao"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
 )
@@ -83,7 +82,7 @@ func TestHandlerDeleteAd(t *testing.T) {
 		err  error
 		want int
 	}{
-		{name: "returns 404 when ad does not exist", err: adsdao.ErrNotFound, want: http.StatusNotFound},
+		{name: "returns 404 when ad does not exist", err: usecase.ErrNotFound, want: http.StatusNotFound},
 		{name: "returns 403 when caller is not the owner", err: usecase.ErrForbidden, want: http.StatusForbidden},
 		{name: "returns 500 on unexpected usecase error", err: errors.New("db down"), want: http.StatusInternalServerError},
 	} {

@@ -11,7 +11,7 @@ import (
 )
 
 type (
-	// GetAdByIDFunc returns a single ad. It fails with ErrorCodeNotFound when no ad matches the identifier.
+	// GetAdByIDFunc returns a single ad. It fails with ErrNotFound when no ad matches the identifier.
 	GetAdByIDFunc func(ctx context.Context, id domain.AdID) (AdWithOwner, error)
 
 	// AdWithOwner is an ad enriched with information about its owner.
@@ -39,7 +39,7 @@ func NewGetAdByIDFunc(adDAO adsdao.DAO, userGetter UserGetter) GetAdByIDFunc {
 func (uc getAdByID) getAdByID(ctx context.Context, id domain.AdID) (AdWithOwner, error) {
 	found, err := uc.adDAO.GetAdByID(ctx, id)
 	if err != nil {
-		return AdWithOwner{}, fmt.Errorf("unable to get ad %s: %w", id, err)
+		return AdWithOwner{}, fmt.Errorf("unable to get ad %s: %w", id, fromDAO(err))
 	}
 
 	result := AdWithOwner{Ad: found}

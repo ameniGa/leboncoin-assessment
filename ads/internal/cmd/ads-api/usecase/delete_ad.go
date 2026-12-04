@@ -2,18 +2,14 @@ package usecase
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	adsdao "github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/dao"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 )
 
-// ErrForbidden is returned when the caller is not allowed to act on the requested ad.
-var ErrForbidden = errors.New("forbidden")
-
 type (
-	// DeleteAdFunc deletes an ad on behalf of the calling user. It fails with dao.ErrNotFound when no ad matches the identifier, and with ErrForbidden when the caller does not own the ad.
+	// DeleteAdFunc deletes an ad on behalf of the calling user. It fails with ErrNotFound when no ad matches the identifier, and with ErrForbidden when the caller does not own the ad.
 	DeleteAdFunc func(ctx context.Context, req DeleteAdRequest) error
 
 	// DeleteAdRequest describes the ad to delete. CallerID is the authenticated user: only the owner of an ad can delete it.
@@ -35,7 +31,7 @@ func NewDeleteAdFunc(adDAO adsdao.DAO) DeleteAdFunc {
 func (uc deleteAd) deleteAd(ctx context.Context, req DeleteAdRequest) error {
 	ad, err := uc.adDAO.GetAdByID(ctx, req.ID)
 	if err != nil {
-		return fmt.Errorf("unable to delete ad %s: %w", req.ID, err)
+		return fmt.Errorf("unable to delete ad %s: %w", req.ID, fromDAO(err))
 	}
 
 	if ad.UserID != req.CallerID {
@@ -43,7 +39,7 @@ func (uc deleteAd) deleteAd(ctx context.Context, req DeleteAdRequest) error {
 	}
 
 	if err := uc.adDAO.DeleteAd(ctx, req.ID); err != nil {
-		return fmt.Errorf("unable to delete ad %s: %w", req.ID, err)
+		return fmt.Errorf("unable to delete ad %s: %w", req.ID, fromDAO(err))
 	}
 
 	return nil

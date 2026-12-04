@@ -28,22 +28,12 @@ type (
 		Window  time.Duration
 	}
 
-	// QuotaExceededError is returned when the user reached the creation quota.
-	QuotaExceededError struct {
-		RetryAt time.Time
-	}
-
 	createAd struct {
 		adDAO adsdao.DAO
 		quota CreationQuota
 		now   func() time.Time
 	}
 )
-
-// Error implements the error interface.
-func (e QuotaExceededError) Error() string {
-	return "creation quota exceeded, retry at " + e.RetryAt.UTC().Format(time.RFC3339)
-}
 
 // NewCreateAdFunc returns a CreateAdFunc backed by the given DAO, enforcing the given quota.
 func NewCreateAdFunc(adDAO adsdao.DAO, quota CreationQuota) (CreateAdFunc, error) {

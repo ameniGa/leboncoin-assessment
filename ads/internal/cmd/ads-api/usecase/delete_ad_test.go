@@ -35,7 +35,7 @@ func TestDeleteAd(t *testing.T) {
 
 		err := usecase.NewDeleteAdFunc(m)(ctx, req)
 
-		assert.ErrorIs(t, err, adsdao.ErrNotFound)
+		assert.ErrorIs(t, err, usecase.ErrNotFound)
 	})
 
 	t.Run("error caller is not the owner", func(t *testing.T) {
@@ -55,7 +55,7 @@ func TestDeleteAd(t *testing.T) {
 
 		err := usecase.NewDeleteAdFunc(m)(ctx, req)
 
-		assert.ErrorIs(t, err, adsdao.ErrNotFound)
+		assert.ErrorIs(t, err, usecase.ErrNotFound)
 	})
 
 	t.Run("error from dao on delete", func(t *testing.T) {

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 
-	adsdao "github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/dao"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
 )
@@ -25,7 +24,7 @@ func handlerDeleteAd(deleteAd usecase.DeleteAdFunc) http.HandlerFunc {
 		})
 		if err != nil {
 			switch {
-			case errors.Is(err, adsdao.ErrNotFound):
+			case errors.Is(err, usecase.ErrNotFound):
 				rw.WriteHeader(http.StatusNotFound)
 			case errors.Is(err, usecase.ErrForbidden):
 				rw.WriteHeader(http.StatusForbidden)

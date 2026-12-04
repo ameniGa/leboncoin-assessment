@@ -70,7 +70,7 @@ func TestGetAdByID(t *testing.T) {
 
 		_, err := usecase.NewGetAdByIDFunc(m, users)(ctx, invalidID)
 
-		assert.ErrorIs(t, err, adsdao.ErrNotFound)
+		assert.ErrorIs(t, err, usecase.ErrNotFound)
 		users.AssertNotCalled(t, "GetUserByID")
 	})
 
