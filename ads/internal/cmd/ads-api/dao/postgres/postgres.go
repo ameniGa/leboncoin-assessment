@@ -114,7 +114,7 @@ func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]dom
 		SELECT ` + adColumns + `
 		FROM ads
 		WHERE deleted_at IS NULL
-		  AND ($1 = '' OR user_id::text = $1)
+		  AND ($1 = '' OR user_id = NULLIF($1, '')::uuid)
 		  AND ($2 = 0 OR price_cents >= $2)
 		  AND ($3 = 0 OR price_cents <= $3)
 		  AND ($4 = '' OR title ILIKE '%' || $4 || '%')
@@ -123,7 +123,7 @@ func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]dom
 		LIMIT $6`
 
 	rows, err := d.runner().QueryContext(ctx, query,
-		req.OwnerID,
+		string(req.OwnerID),
 		req.MinPriceCents,
 		req.MaxPriceCents,
 		req.Title,

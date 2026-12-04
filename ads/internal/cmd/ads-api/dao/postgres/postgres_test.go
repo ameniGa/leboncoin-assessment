@@ -46,10 +46,10 @@ func TestSearchAds(t *testing.T) {
 			AddRow(int64(1), "bike", int64(5000), "https://example.com/bike.jpg", "user-1", createdAt).
 			AddRow(int64(2), "scooter", int64(12000), "https://example.com/scooter.jpg", "user-2", createdAt)
 		mock.ExpectQuery(`WHERE deleted_at IS NULL`).
-			WithArgs("", int64(0), int64(0), "", int64(0), 0).
+			WithArgs("", int64(0), int64(0), "", int64(0), 20).
 			WillReturnRows(rows)
 
-		got, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{})
+		got, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{Limit: 20})
 
 		require.NoError(t, err)
 		require.Len(t, got, 2)
@@ -75,10 +75,10 @@ func TestSearchAds(t *testing.T) {
 	t.Run("returns nil when no ads match", func(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		mock.ExpectQuery("SELECT").
-			WithArgs("", int64(0), int64(0), "bike", int64(0), 0).
+			WithArgs("", int64(0), int64(0), "bike", int64(0), 20).
 			WillReturnRows(sqlmock.NewRows(adCols))
 
-		got, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{Title: "bike"})
+		got, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{Title: "bike", Limit: 20})
 
 		require.NoError(t, err)
 		assert.Nil(t, got)
@@ -89,10 +89,10 @@ func TestSearchAds(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		boom := errors.New("db down")
 		mock.ExpectQuery("SELECT").
-			WithArgs("", int64(0), int64(0), "", int64(0), 0).
+			WithArgs("", int64(0), int64(0), "", int64(0), 20).
 			WillReturnError(boom)
 
-		_, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{})
+		_, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{Limit: 20})
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, boom)

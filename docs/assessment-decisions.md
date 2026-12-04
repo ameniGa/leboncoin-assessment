@@ -78,3 +78,4 @@ The `ads` table already records who published what and when, so it is the source
 - Add integration test with real database connection.
 - Add Makefile for common commands like formatting , testing...
 - Enhance Dockerfile by using a multi-stage build.
+  - Consistent error responses.
