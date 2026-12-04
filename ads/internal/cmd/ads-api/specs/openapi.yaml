@@ -53,15 +53,33 @@ paths:
             format: int64
             minimum: 0
           example: 50000
+        - name: limit
+          in: query
+          description: Page size.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          description: The `next_cursor` of the previous page.
+          schema:
+            type: string
       responses:
         "200":
-          description: List of matching ads (may be empty).
+          description: A page of matching ads (may be empty).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ListAdsResponse"
         "400":
-          description: Invalid query parameter (e.g. non-numeric price).
+          description: |
+            Invalid query parameter: a non-numeric price (empty body), or a limit or cursor that is invalid.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
     post:
       summary: Create an ad
@@ -292,12 +310,17 @@ components:
 
     ListAdsResponse:
       type: object
-      required: [ads]
+      required: [ads, next_cursor]
       properties:
         ads:
           type: array
           items:
             $ref: "#/components/schemas/Ad"
+        next_cursor:
+          type: string
+          nullable: true
+          description: Send it back as `cursor` to get the next page. Null on the last page.
+          example: "4521"
 
     CreateAdBody:
       type: object

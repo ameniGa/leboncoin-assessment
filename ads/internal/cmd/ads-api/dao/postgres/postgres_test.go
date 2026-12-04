@@ -46,7 +46,7 @@ func TestSearchAds(t *testing.T) {
 			AddRow(int64(1), "bike", int64(5000), "https://example.com/bike.jpg", "user-1", createdAt).
 			AddRow(int64(2), "scooter", int64(12000), "https://example.com/scooter.jpg", "user-2", createdAt)
 		mock.ExpectQuery(`WHERE deleted_at IS NULL`).
-			WithArgs("", int64(0), int64(0), "").
+			WithArgs("", int64(0), int64(0), "", int64(0), 0).
 			WillReturnRows(rows)
 
 		got, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{})
@@ -60,10 +60,22 @@ func TestSearchAds(t *testing.T) {
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
+	t.Run("pages by descending id, after the given id", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectQuery(`(?s)AND \(\$5 = 0 OR id < \$5\).*ORDER BY id DESC.*LIMIT \$6`).
+			WithArgs("", int64(0), int64(0), "", int64(42), 21).
+			WillReturnRows(sqlmock.NewRows(adCols))
+
+		_, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{AfterID: 42, Limit: 21})
+
+		require.NoError(t, err)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
 	t.Run("returns nil when no ads match", func(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		mock.ExpectQuery("SELECT").
-			WithArgs("", int64(0), int64(0), "bike").
+			WithArgs("", int64(0), int64(0), "bike", int64(0), 0).
 			WillReturnRows(sqlmock.NewRows(adCols))
 
 		got, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{Title: "bike"})
@@ -77,7 +89,7 @@ func TestSearchAds(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		boom := errors.New("db down")
 		mock.ExpectQuery("SELECT").
-			WithArgs("", int64(0), int64(0), "").
+			WithArgs("", int64(0), int64(0), "", int64(0), 0).
 			WillReturnError(boom)
 
 		_, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{})

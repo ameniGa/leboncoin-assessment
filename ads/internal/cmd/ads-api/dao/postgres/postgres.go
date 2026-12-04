@@ -108,7 +108,7 @@ func (d *DAO) Rollback() error {
 	return nil
 }
 
-// SearchAds returns all ads matching the filters.
+// SearchAds returns all ads matching the filters with pagination.
 func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]domain.Ad, error) {
 	const query = `
 		SELECT ` + adColumns + `
@@ -117,13 +117,18 @@ func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]dom
 		  AND ($1 = '' OR user_id::text = $1)
 		  AND ($2 = 0 OR price_cents >= $2)
 		  AND ($3 = 0 OR price_cents <= $3)
-		  AND ($4 = '' OR title ILIKE '%' || $4 || '%')`
+		  AND ($4 = '' OR title ILIKE '%' || $4 || '%')
+		  AND ($5 = 0 OR id < $5)
+		ORDER BY id DESC
+		LIMIT $6`
 
 	rows, err := d.runner().QueryContext(ctx, query,
 		req.OwnerID,
 		req.MinPriceCents,
 		req.MaxPriceCents,
 		req.Title,
+		int64(req.AfterID),
+		req.Limit,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("unable to search ads: %w", err)
